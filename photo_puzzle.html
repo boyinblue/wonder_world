@@ -130,7 +130,7 @@
       background: #fffdf7;
       color: var(--ink);
       cursor: pointer;
-      transition: transform 100ms ease, background 120ms ease, color 120ms ease;
+      transition: transform 100ms ease, background 120ms ease, color 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
       text-align: center;
       user-select: none;
     }
@@ -274,18 +274,47 @@
       background-repeat: no-repeat;
       border-radius: 4px;
       cursor: pointer;
-      transition: transform 90ms ease, filter 120ms ease;
+      transition: transform 90ms ease, filter 120ms ease, outline-color 120ms ease, box-shadow 120ms ease;
       overflow: hidden;
+    }
+
+    .board-container.swap-mode .tile {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .board-container.swap-mode .tile:active {
+      cursor: grabbing;
     }
 
     .tile:hover {
       filter: brightness(1.08);
     }
 
+    .tile.dragging {
+      opacity: 0.45;
+      transform: scale(0.95);
+      outline: 2px dashed #ffd166;
+    }
+
+    .tile.drag-over {
+      outline: 3px solid #ffd166;
+      box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.45), inset 0 0 12px rgba(255, 209, 102, 0.35);
+      transform: scale(1.03);
+      z-index: 5;
+    }
+
     .tile.empty {
       background: rgba(255, 255, 255, 0.04) !important;
-      cursor: default;
       box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .board-container:not(.swap-mode) .tile.empty {
+      cursor: default;
+    }
+
+    .board-container.swap-mode .tile.empty {
+      cursor: grab;
     }
 
     .tile .num {
@@ -354,7 +383,7 @@
     <aside class="sidebar">
       <div>
         <h1>photo puzzle</h1>
-        <p class="sub">로컬 JPEG 이미지를 불러와 원하는 크기로 맞추는 슬라이딩 퍼즐입니다.</p>
+        <p class="sub">로컬 JPEG 이미지를 불러와 원하는 크기로 맞추는 퍼즐입니다.</p>
       </div>
 
       <div class="section">
@@ -389,7 +418,11 @@
       </div>
 
       <div class="section">
-        <div class="section-title">3. 컨트롤 및 현황</div>
+        <div class="section-title">3. 조작 모드 및 현황</div>
+        <div class="btn-row" id="modeBtns">
+          <button id="modeSlideBtn" class="active" type="button">슬라이드(빈칸)</button>
+          <button id="modeSwapBtn" type="button">드래그 스위치</button>
+        </div>
         <div class="btn-row">
           <button id="shuffleBtn" class="primary" type="button">다시 섞기</button>
           <button id="togglePreviewBtn" type="button">원본 미리보기</button>
@@ -413,7 +446,7 @@
 
     <main class="stage">
       <div id="board" class="board-container"></div>
-      <div class="hint-text">빈 칸과 인접한 조각을 클릭하거나 방향키(↑ ↓ ← →)로 이동할 수 있습니다.</div>
+      <div id="hintText" class="hint-text">빈 칸과 인접한 조각을 클릭하거나 방향키(↑ ↓ ← →)로 이동할 수 있습니다.</div>
 
       <div id="winBanner" class="win-banner">
         <div class="win-card">
@@ -434,8 +467,11 @@
     const state = {
       rows: 3,
       cols: 3,
-      tiles: [],       // 0 .. rows*cols - 1, where (rows*cols - 1) is empty
+      mode: 'slide', // 'slide' | 'swap'
+      tiles: [], // 0 .. rows*cols - 1, where (rows*cols - 1) is empty in slide mode
       emptyIdx: 8,
+      dragSrcIdx: null,
+      dragOverIdx: null,
       moves: 0,
       seconds: 0,
       timerId: null,
@@ -445,7 +481,7 @@
       imageUrl: '',
       imgWidth: 600,
       imgHeight: 600,
-      jpegPool: [],    // File[] from folder selection
+      jpegPool: [], // File[] from folder selection
       lastPoolIdx: -1
     };
 
@@ -460,6 +496,9 @@
       customRows: document.getElementById('customRows'),
       customCols: document.getElementById('customCols'),
       applyCustomBtn: document.getElementById('applyCustomBtn'),
+      modeSlideBtn: document.getElementById('modeSlideBtn'),
+      modeSwapBtn: document.getElementById('modeSwapBtn'),
+      hintText: document.getElementById('hintText'),
       shuffleBtn: document.getElementById('shuffleBtn'),
       togglePreviewBtn: document.getElementById('togglePreviewBtn'),
       toggleNumBtn: document.getElementById('toggleNumBtn'),
@@ -473,7 +512,6 @@
       nextRandomBtn: document.getElementById('nextRandomBtn')
     };
 
-    // Generate built-in sample artwork so the game works immediately on open
     function createSampleDataUrl(seed = 1) {
       const c = document.createElement('canvas');
       c.width = 720;
@@ -552,7 +590,6 @@
 
     function pickRandomFromPool() {
       if (state.jpegPool.length === 0) {
-        // Fallback to built-in sample if no folder selected yet
         const seed = Math.floor(Math.random() * 90) + 10;
         loadImageFromUrl(createSampleDataUrl(seed), `기본 샘플 #${seed} (로컬 폴더를 먼저 선택하면 내 JPEG에서 랜덤 추출됩니다)`);
         return;
@@ -587,7 +624,7 @@
       el.timerText.textContent = `${m}:${s}`;
     }
 
-    // Generate a guaranteed solvable board via valid random moves from solved state
+    // Generate a guaranteed solvable board via valid random moves from solved state (for slide mode)
     function shuffleSolvable(rows, cols) {
       const total = rows * cols;
       const arr = Array.from({ length: total }, (_, i) => i);
@@ -612,7 +649,6 @@
         empty = pick;
       }
 
-      // Ensure it is not accidentally already solved
       if (arr.every((v, i) => v === i) && total > 1) {
         const swapIdx = total - 2;
         arr[total - 1] = arr[swapIdx];
@@ -623,19 +659,60 @@
       return { tiles: arr, emptyIdx: empty };
     }
 
+    // Generate a shuffled arrangement for free drag-and-drop swap mode
+    function shuffleSwapPieces(rows, cols) {
+      const total = rows * cols;
+      const arr = Array.from({ length: total }, (_, i) => i);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+      }
+      if (arr.every((v, i) => v === i) && total > 1) {
+        const tmp = arr[0];
+        arr[0] = arr[1];
+        arr[1] = tmp;
+      }
+      return { tiles: arr, emptyIdx: -1 };
+    }
+
+    function updateModeUI() {
+      const isSwap = state.mode === 'swap';
+      el.modeSlideBtn.classList.toggle('active', !isSwap);
+      el.modeSwapBtn.classList.toggle('active', isSwap);
+      el.board.classList.toggle('swap-mode', isSwap);
+      el.hintText.textContent = isSwap
+        ? '드래그 스위치 모드: 원하는 조각을 다른 조각 위에 드래그 앤 드롭하면 두 조각의 위치가 서로 바뀝니다.'
+        : '슬라이드 모드: 빈 칸과 인접한 조각을 클릭하거나 방향키(↑ ↓ ← →)로 이동할 수 있습니다.';
+    }
+
+    function setControlMode(newMode) {
+      if (newMode !== 'slide' && newMode !== 'swap') return;
+      state.mode = newMode;
+      updateModeUI();
+      initPuzzle();
+    }
+
     function initPuzzle() {
       stopTimer();
       state.moves = 0;
       state.seconds = 0;
       state.started = false;
       state.solved = false;
+      state.dragSrcIdx = null;
+      state.dragOverIdx = null;
       el.moveCount.textContent = '0';
       updateTimerUI();
       el.winBanner.classList.remove('show');
+      updateModeUI();
 
-      const { tiles, emptyIdx } = shuffleSolvable(state.rows, state.cols);
-      state.tiles = tiles;
-      state.emptyIdx = emptyIdx;
+      const generated = state.mode === 'swap'
+        ? shuffleSwapPieces(state.rows, state.cols)
+        : shuffleSolvable(state.rows, state.cols);
+
+      state.tiles = generated.tiles;
+      state.emptyIdx = generated.emptyIdx;
       renderBoard();
     }
 
@@ -655,8 +732,33 @@
       return { boardW, boardH };
     }
 
+    function clearDragHighlights() {
+      el.board.querySelectorAll('.tile.drag-over, .tile.dragging').forEach(node => {
+        node.classList.remove('drag-over', 'dragging');
+      });
+    }
+
+    function swapTiles(idxA, idxB) {
+      if (state.solved) return;
+      if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= state.tiles.length || idxB >= state.tiles.length) return;
+
+      if (!state.started) {
+        state.started = true;
+        startTimer();
+      }
+
+      const temp = state.tiles[idxA];
+      state.tiles[idxA] = state.tiles[idxB];
+      state.tiles[idxB] = temp;
+
+      state.moves++;
+      el.moveCount.textContent = String(state.moves);
+      renderBoard();
+      checkWin();
+    }
+
     function renderBoard() {
-      const { rows, cols, tiles } = state;
+      const { rows, cols, tiles, mode } = state;
       const total = rows * cols;
       const emptyVal = total - 1;
       const { boardW, boardH } = getBoardDimensions();
@@ -668,13 +770,18 @@
       el.board.style.gridTemplateRows = `repeat(${rows}, ${tileH}px)`;
       el.board.innerHTML = '';
 
+      const isSwap = mode === 'swap';
+      const treatAsEmpty = !isSwap;
+
       tiles.forEach((val, idx) => {
         const div = document.createElement('div');
-        div.className = 'tile' + (val === emptyVal ? ' empty' : '');
+        const isEmptySlot = treatAsEmpty && val === emptyVal;
+        div.className = 'tile' + (isEmptySlot ? ' empty' : '');
+        div.dataset.idx = String(idx);
         div.style.width = `${tileW}px`;
         div.style.height = `${tileH}px`;
 
-        if (val !== emptyVal) {
+        if (!isEmptySlot) {
           const origR = Math.floor(val / cols);
           const origC = val % cols;
           div.style.backgroundImage = `url("${state.imageUrl}")`;
@@ -687,7 +794,70 @@
             badge.textContent = String(val + 1);
             div.appendChild(badge);
           }
+        }
 
+        if (isSwap) {
+          div.draggable = !state.solved;
+
+          div.addEventListener('dragstart', (e) => {
+            if (state.solved) {
+              e.preventDefault();
+              return;
+            }
+            state.dragSrcIdx = idx;
+            div.classList.add('dragging');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(idx));
+            }
+          });
+
+          div.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            if (state.dragSrcIdx === null || state.dragSrcIdx === idx) return;
+            if (state.dragOverIdx !== null && state.dragOverIdx !== idx) {
+              const prev = el.board.querySelector(`.tile[data-idx="${state.dragOverIdx}"]`);
+              if (prev) prev.classList.remove('drag-over');
+            }
+            state.dragOverIdx = idx;
+            div.classList.add('drag-over');
+          });
+
+          div.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer) {
+              e.dataTransfer.dropEffect = 'move';
+            }
+            if (state.dragSrcIdx !== null && state.dragSrcIdx !== idx) {
+              div.classList.add('drag-over');
+            }
+          });
+
+          div.addEventListener('dragleave', () => {
+            div.classList.remove('drag-over');
+          });
+
+          div.addEventListener('drop', (e) => {
+            e.preventDefault();
+            let srcIdx = state.dragSrcIdx;
+            if ((srcIdx === null || srcIdx === undefined) && e.dataTransfer) {
+              const parsed = parseInt(e.dataTransfer.getData('text/plain'), 10);
+              if (!Number.isNaN(parsed)) srcIdx = parsed;
+            }
+            clearDragHighlights();
+            state.dragSrcIdx = null;
+            state.dragOverIdx = null;
+            if (srcIdx !== null && srcIdx !== undefined && srcIdx !== idx) {
+              swapTiles(srcIdx, idx);
+            }
+          });
+
+          div.addEventListener('dragend', () => {
+            clearDragHighlights();
+            state.dragSrcIdx = null;
+            state.dragOverIdx = null;
+          });
+        } else if (!isEmptySlot) {
           div.addEventListener('click', () => tryMove(idx));
         }
 
@@ -696,7 +866,7 @@
     }
 
     function tryMove(idx) {
-      if (state.solved) return;
+      if (state.solved || state.mode !== 'slide') return;
       const { cols, emptyIdx } = state;
       const r1 = Math.floor(idx / cols), c1 = idx % cols;
       const r2 = Math.floor(emptyIdx / cols), c2 = emptyIdx % cols;
@@ -723,7 +893,8 @@
       if (state.tiles.every((v, i) => v === i)) {
         state.solved = true;
         stopTimer();
-        el.winSummary.textContent = `${state.rows}×${state.cols} 퍼즐 클리어! · 이동 ${state.moves}회 · 시간 ${el.timerText.textContent}`;
+        const modeLabel = state.mode === 'swap' ? '드래그 스위치' : '슬라이드';
+        el.winSummary.textContent = `${state.rows}×${state.cols} (${modeLabel}) 퍼즐 클리어! · 이동 ${state.moves}회 · 시간 ${el.timerText.textContent}`;
         el.winBanner.classList.add('show');
       }
     }
@@ -781,6 +952,9 @@
       setGridSize(el.customRows.value, el.customCols.value);
     });
 
+    el.modeSlideBtn.addEventListener('click', () => setControlMode('slide'));
+    el.modeSwapBtn.addEventListener('click', () => setControlMode('swap'));
+
     el.shuffleBtn.addEventListener('click', initPuzzle);
     el.playAgainBtn.addEventListener('click', initPuzzle);
     el.nextRandomBtn.addEventListener('click', pickRandomFromPool);
@@ -796,7 +970,7 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (state.solved) return;
+      if (state.solved || state.mode !== 'slide') return;
       const { rows, cols, emptyIdx } = state;
       const er = Math.floor(emptyIdx / cols);
       const ec = emptyIdx % cols;
