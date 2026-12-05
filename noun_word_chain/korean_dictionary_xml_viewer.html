@@ -1,0 +1,2028 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>표준국어대사전 XML 뷰어 (stdict.korean.go.kr)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbars for dense dictionary inspector */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+  <!-- Main Application Shell -->
+  <div id="app" class="min-h-screen flex flex-col max-w-[1600px] mx-auto">
+
+    <!-- 1. Header & Metadata Bar -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-3 shadow-xs">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Title & Channel Metadata -->
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white font-bold text-sm shadow-xs">
+              사
+            </span>
+            <h1 id="channel-title" class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+              사전 검색
+            </h1>
+            <span id="channel-desc" class="text-xs sm:text-sm text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md font-medium">
+              사전 검색 결과
+            </span>
+            <a
+              id="channel-link"
+              href="https://stdict.korean.go.kr"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs font-mono text-indigo-600 hover:text-indigo-800 hover:underline truncate max-w-full"
+            >
+              https:stdict.korean.go.kr
+            </a>
+          </div>
+
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span>
+              빌드 일시: <strong id="meta-build-date" class="font-mono text-slate-800">20261105 12:56:45</strong>
+            </span>
+            <span>
+              전체 표제어(total): <strong id="meta-total" class="font-mono text-slate-800">436,588</strong>
+            </span>
+            <span>
+              로드된 항목: <strong id="meta-loaded" class="font-mono text-indigo-700">0</strong>개
+            </span>
+            <span>
+              필터 결과: <strong id="meta-filtered" class="font-mono text-emerald-700">0</strong>개
+            </span>
+          </div>
+        </div>
+
+        <!-- Action Controls: Load/Paste XML, Homonym Raw Toggle, Keyboard Hint -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            id="btn-toggle-raw-word"
+            type="button"
+            class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+            title="어깨번호(예: ㄴ01)를 배지로 분리하거나 원문 그대로 표시합니다"
+          >
+            어깨번호 분리: <span id="raw-word-status" class="font-semibold text-indigo-600">ON</span>
+          </button>
+
+          <button
+            id="btn-open-xml-modal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 transition shadow-xs cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            XML 불러오기 / 붙여넣기
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast / Status Banner (replaces alert/confirm) -->
+    <div id="status-toast" class="hidden mx-3 sm:mx-6 mt-3 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-3">
+      <span id="status-toast-text"></span>
+      <button id="status-toast-close" type="button" class="text-current opacity-70 hover:opacity-100 font-bold px-1.5 cursor-pointer">✕</button>
+    </div>
+
+    <!-- 2. Search & Filter Controls -->
+    <section aria-label="검색 및 필터" class="px-3 sm:px-6 py-3 bg-white border-b border-slate-200">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+        <!-- Keyword Search -->
+        <div class="sm:col-span-2 lg:col-span-4 relative">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="단어, 발음, 뜻풀이, 용례, 원어, 관련어, target_code 검색 (/)"
+            class="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+          </svg>
+          <button
+            id="btn-clear-search"
+            type="button"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
+            title="검색어 지우기"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- POS Filter -->
+        <div class="lg:col-span-2">
+          <label for="filter-pos" class="sr-only">품사(pos)</label>
+          <select id="filter-pos" class="w-full py-2 px-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none">
+            <option value="전체">품사: 전체</option>
+            <option value="명사">명사</option>
+            <option value="어미">어미</option>
+            <option value="조사">조사</option>
+            <option value="품사 없음">품사 없음</option>
+          </select>
+        </div>
+
+        <!-- Word Unit Filter -->
+        <div class="lg:col-span-1">
+          <label for="filter-unit" class="sr-only">단위(word_unit)</label>
+          <select id="filter-unit" class="w-full py-2 px-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none">
+            <option value="전체">단위: 전체</option>
+            <option value="단어">단어</option>
+            <option value="구">구</option>
+          </select>
+        </div>
+
+        <!-- Word Type Filter -->
+        <div class="lg:col-span-1">
+          <label for="filter-type" class="sr-only">어종(word_type)</label>
+          <select id="filter-type" class="w-full py-2 px-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none">
+            <option value="전체">어종: 전체</option>
+            <option value="고유어">고유어</option>
+            <option value="혼종어">혼종어</option>
+          </select>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="lg:col-span-2">
+          <label for="filter-cat" class="sr-only">분야(cat)</label>
+          <select id="filter-cat" class="w-full py-2 px-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none">
+            <option value="전체">분야(cat): 전체</option>
+          </select>
+        </div>
+
+        <!-- Sort Select -->
+        <div class="lg:col-span-2">
+          <label for="sort-select" class="sr-only">정렬</label>
+          <select id="sort-select" class="w-full py-2 px-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none">
+            <option value="xml">정렬: XML 순서</option>
+            <option value="word">정렬: 단어 가나다순</option>
+            <option value="target_code">정렬: target_code순</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Secondary Quick Toggles & Reset -->
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-slate-700 cursor-pointer select-none transition">
+            <input id="filter-has-study" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>학습 정보(study_info) 있음</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-slate-700 cursor-pointer select-none transition">
+            <input id="filter-has-media" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>멀티미디어(multimedia_info) 있음</span>
+          </label>
+          <button
+            id="btn-reset-filters"
+            type="button"
+            class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 underline underline-offset-2 cursor-pointer"
+          >
+            필터 초기화
+          </button>
+        </div>
+
+        <div class="text-slate-500 hidden md:flex items-center gap-2">
+          <kbd class="px-1.5 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-300 rounded">↑</kbd>
+          <kbd class="px-1.5 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-300 rounded">↓</kbd>
+          <span>항목 이동</span>
+          <span>·</span>
+          <kbd class="px-1.5 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-300 rounded">/</kbd>
+          <span>검색 포커스</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Master-Detail Layout -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-4 p-3 sm:p-6 items-start">
+      <!-- Left / Main Entry List -->
+      <section aria-label="표제어 목록" class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col max-h-[78vh]">
+        <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between text-xs text-slate-500">
+          <span>표제어 목록</span>
+          <span id="list-count-badge" class="font-mono font-medium text-slate-700">0건</span>
+        </div>
+        <div id="entry-list" class="divide-y divide-slate-100 overflow-y-auto flex-1"></div>
+      </section>
+
+      <!-- Right / Detail Inspector -->
+      <section aria-label="항목 상세 정보" class="mt-4 lg:mt-0 lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden max-h-[78vh] overflow-y-auto">
+        <div id="detail-inspector" class="p-4 sm:p-6"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Upload / Paste XML -->
+  <div id="xml-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">국립국어원 표준국어대사전 XML 불러오기</h2>
+          <p class="text-xs text-slate-500 mt-0.5">파일을 업로드하거나 XML 텍스트를 직접 붙여넣어 파싱할 수 있습니다.</p>
+        </div>
+        <button id="btn-close-xml-modal" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-dashed border-slate-300">
+          <div class="text-xs text-slate-600">
+            <div class="font-semibold text-slate-800">XML 파일 선택 (.xml)</div>
+            <div>`&lt;channel&gt;` 및 `&lt;item&gt;` 구조를 자동으로 분석합니다.</div>
+          </div>
+          <label class="inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0">
+            <span>파일 찾기</span>
+            <input id="xml-file-input" type="file" accept=".xml,text/xml,application/xml" class="hidden" />
+          </label>
+        </div>
+
+        <div>
+          <label for="xml-paste-textarea" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            또는 XML 직접 붙여넣기
+          </label>
+          <textarea
+            id="xml-paste-textarea"
+            rows="9"
+            placeholder='<?xml version="1.0" encoding="UTF-8"?>&#10;<channel>&#10;  <title>사전 검색</title>&#10;  ...&#10;</channel>'
+            class="w-full p-3 text-xs font-mono rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+          ></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button
+            id="btn-restore-default-xml"
+            type="button"
+            class="px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            기본 제공 데이터(1622554_5000.xml) 복원
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button
+              id="btn-cancel-xml-modal"
+              type="button"
+              class="px-4 py-2 text-xs font-medium rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              취소
+            </button>
+            <button
+              id="btn-apply-pasted-xml"
+              type="button"
+              class="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              XML 적용하기
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-loaded XML Data from 1622554_5000.xml -->
+  <script id="default-dictionary-xml" type="text/xml"><?xml version="1.0" encoding="UTF-8"?>
+<channel>
+	<title>사전 검색</title>
+	<link>https:stdict.korean.go.kr</link>
+	<description>사전 검색 결과</description>
+	<lastBuildDate>20261105 12:56:45</lastBuildDate>
+	<total>436588</total>
+	<item>
+		<target_code>443</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>고유어</word_type>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역]]></pronunciation>
+			</pronunciation_info>
+			<conju_info>
+				<conjugation_info>
+					<conjugation><![CDATA[ㄱ만]]></conjugation>
+				</conjugation_info>
+			</conju_info>
+			<pos_info>
+				<pos_code>443001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>443001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>449066</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글 자모의 첫째 글자. ‘기역’이라 이르며, ‘가’에서와 같이 초성 자리나 ‘역’에서와 같이 종성 자리에 쓰인다. 혀뿌리가 목구멍을 막는 모양을 본떠서 만든 글자이다.]]></definition>
+						<definition_original><![CDATA[한글 자모의 첫째 글자. ‘기역’이라 이르며, ‘가’에서와 같이 초성 자리나 ‘역’에서와 같이 종성 자리에 쓰인다. 혀뿌리가 목구멍을 막는 모양을 본떠서 만든 글자이다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+					<sense_info>
+						<sense_code>1396009</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[자음의 하나. 목젖으로 콧길을 막고 혀뿌리를 연구개에 대어 날숨을 막았다가 터뜨릴 때 나는 소리이다.]]></definition>
+						<definition_original><![CDATA[자음의 하나. 목젖으로 콧길을 막고 혀뿌리를 연구개에 대어 날숨을 막았다가 터뜨릴 때 나는 소리이다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>445</target_code>
+		<word_info>
+			<word><![CDATA[ㄱㄴㄷ-순]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱㄴㄷ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[順]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기영니은디귿쑨]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>445001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>445001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72783</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition>
+						<definition_original><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition_original>
+						<lexical_info>
+							<word><![CDATA[가나다-순]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>485823</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=390151&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>386697</target_code>
+		<word_info>
+			<word><![CDATA[ㄱㄴㄷ-차례]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱㄴㄷ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[次例]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기영니은디귿차례]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>386697001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>386697001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72784</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition>
+						<definition_original><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition_original>
+						<lexical_info>
+							<word><![CDATA[가나다-순]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>485823</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=390151&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>482</target_code>
+		<word_info>
+			<word><![CDATA[ㄱㄴ-순]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱㄴ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[順]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기영니은순]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>482001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>482001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>449071</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition>
+						<definition_original><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition_original>
+						<lexical_info>
+							<word><![CDATA[가나다-순]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>485823</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=390151&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>483</target_code>
+		<word_info>
+			<word><![CDATA[ㄱㄴ-차례]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱㄴ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[次例]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기영니은차례]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>483001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>483001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72785</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition>
+						<definition_original><![CDATA[한글의 ‘가, 나, 다……’ 차례로 매기는 순서.]]></definition_original>
+						<lexical_info>
+							<word><![CDATA[가나다-순]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>485823</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=390151&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>484</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자-쇠]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[쇠]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜쇠]]></pronunciation>
+			</pronunciation_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜쉐]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>484001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>484001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72786</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[‘ㄱ’ 자 모양의 띠쇠.]]></definition>
+						<definition_original><![CDATA[‘ㄱ’ 자 모양의 띠쇠.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>485</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자-자]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[자]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜자]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>485001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>485001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72787</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[나무나 쇠를 이용하여 90도 각도로 만든 ‘ㄱ’ 자 모양의 자.]]></definition>
+						<definition_original><![CDATA[나무나 쇠를 이용하여 90도 각도로 만든 ‘ㄱ’ 자 모양의 자.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+						<lexical_info>
+							<word><![CDATA[곱-자]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>340788</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=390584&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>486</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자-집]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[집]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜집]]></pronunciation>
+			</pronunciation_info>
+			<conju_info>
+				<conjugation_info>
+					<conjugation><![CDATA[ㄱ자집만]]></conjugation>
+				</conjugation_info>
+			</conju_info>
+			<pos_info>
+				<pos_code>486001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>486001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72788</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[‘ㄱ’ 자 모양으로 만든 집.]]></definition>
+						<definition_original><![CDATA[‘ㄱ’ 자 모양으로 만든 집.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+						<example_info>
+							<example><![CDATA[사랑채도 없이 겨우 안방, 머릿방, 마루, 부엌을 갖춘 ㄱ자집.]]></example>
+						</example_info>
+						<multimedia_info>
+							<label><![CDATA[ㄱ자집]]></label>
+							<type>사진</type>
+							<link><![CDATA[https://dicmedia.korean.go.kr/front/view/mediaView.do?file_no=355758]]></link>
+						</multimedia_info>
+						<lexical_info>
+							<word><![CDATA[곡자-집]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>91079</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=28157&searchKeywordTo=3]]></link>
+						</lexical_info>
+						<lexical_info>
+							<word><![CDATA[기역자-집]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>105957</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=49741&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>386699</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자촉-홈]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字鏃]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[홈]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜초콤]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>386699001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>386699001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72789</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition>
+						<definition_original><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+						<lexical_info>
+							<word><![CDATA[기역자-홈]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>489565</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=401900&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>487</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자^턱솔이음]]></word>
+			<word_unit>구</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[턱솔이음]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<lexical_info>
+				<word><![CDATA[턱솔-이음]]></word>
+				<unit><![CDATA[어휘]]></unit>
+				<type>참고 어휘</type>
+				<link_target_code>338196</link_target_code>
+				<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=338196&searchKeywordTo=3]]></link>
+			</lexical_info>
+			<pos_info>
+				<pos_code>487001</pos_code>
+				<pos>품사 없음</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>487001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72790</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[나무나 돌을 ‘ㄱ’ 자 모양으로 턱이 지게 하여 만든 이음.]]></definition>
+						<definition_original><![CDATA[나무나 돌을 ‘ㄱ’ 자 모양으로 턱이 지게 하여 만든 이음.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>488</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자턱솔-홈]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[턱솔홈]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜턱쏠홈]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>488001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>488001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>72791</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition>
+						<definition_original><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+						<lexical_info>
+							<word><![CDATA[기역자-홈]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>489565</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=401900&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>386700</target_code>
+		<word_info>
+			<word><![CDATA[ㄱ자-홈]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>혼종어</word_type>
+			<original_language_info>
+				<original_language><![CDATA[ㄱ]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[字]]></original_language>
+				<language_type><![CDATA[한자]]></language_type>
+			</original_language_info>
+			<original_language_info>
+				<original_language><![CDATA[홈]]></original_language>
+				<language_type><![CDATA[고유어]]></language_type>
+			</original_language_info>
+			<pronunciation_info>
+				<pronunciation><![CDATA[기역짜홈]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>386700001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>386700001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>522518</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition>
+						<definition_original><![CDATA[건물이나 기물을 만들 때, ‘ㄱ’ 자 모양의 촉을 끼우기 위하여 낸 홈. 나무나 돌 따위를 이을 부분에 만든다.]]></definition_original>
+						<cat_info>
+							<cat>건설</cat>
+						</cat_info>
+						<lexical_info>
+							<word><![CDATA[기역자-홈]]></word>
+							<unit><![CDATA[의미]]></unit>
+							<type>동의어</type>
+							<link_target_code>489565</link_target_code>
+							<link><![CDATA[https://stdict.korean.go.kr/search/searchView.do?word_no=401900&searchKeywordTo=3]]></link>
+						</lexical_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>53810</target_code>
+		<word_info>
+			<word><![CDATA[ㄲ]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>고유어</word_type>
+			<pronunciation_info>
+				<pronunciation><![CDATA[쌍기역]]></pronunciation>
+			</pronunciation_info>
+			<conju_info>
+				<conjugation_info>
+					<conjugation><![CDATA[ㄲ만]]></conjugation>
+				</conjugation_info>
+			</conju_info>
+			<pos_info>
+				<pos_code>53810001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>53810001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>110177</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글 자모 ‘ㄱ’을 어울러 쓴 글자. ‘쌍기역’이라 이르며, ‘꾀’에서와 같이 초성 자리나 ‘밖’에서와 같이 종성 자리에 쓰인다.]]></definition>
+						<definition_original><![CDATA[한글 자모 ‘ㄱ’을 어울러 쓴 글자. ‘쌍기역’이라 이르며, ‘꾀’에서와 같이 초성 자리나 ‘밖’에서와 같이 종성 자리에 쓰인다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+					<sense_info>
+						<sense_code>1396025</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[자음의 하나. 목젖으로 콧길을 막고 후두 근육을 긴장한 상태에서 혀뿌리를 연구개에 대어 날숨을 막았다가 터뜨릴 때 나는 소리이다. 종성일 때는 혀뿌리가 입천장을 막아서 ‘ㄱ’과 같아진다.]]></definition>
+						<definition_original><![CDATA[자음의 하나. 목젖으로 콧길을 막고 후두 근육을 긴장한 상태에서 혀뿌리를 연구개에 대어 날숨을 막았다가 터뜨릴 때 나는 소리이다. 종성일 때는 혀뿌리가 입천장을 막아서 ‘ㄱ’과 같아진다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+	<item>
+		<target_code>57681</target_code>
+		<word_info>
+			<word><![CDATA[ㄴ01]]></word>
+			<word_unit>단어</word_unit>
+			<word_type>고유어</word_type>
+			<pronunciation_info>
+				<pronunciation><![CDATA[니은]]></pronunciation>
+			</pronunciation_info>
+			<pos_info>
+				<pos_code>57681001</pos_code>
+				<pos>명사</pos>
+				<comm_pattern_info>
+					<comm_pattern_code>57681001001</comm_pattern_code>
+					<sense_info>
+						<sense_code>379654</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[한글 자모의 둘째 글자. ‘니은’이라 이르며, ‘나’에서와 같이 초성 자리나 ‘선’에서와 같이 종성 자리에 쓰인다. 혀끝이 윗잇몸에 붙는 모양을 본떠서 만든 글자이다.]]></definition>
+						<definition_original><![CDATA[한글 자모의 둘째 글자. ‘니은’이라 이르며, ‘나’에서와 같이 초성 자리나 ‘선’에서와 같이 종성 자리에 쓰인다. 혀끝이 윗잇몸에 붙는 모양을 본떠서 만든 글자이다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+					<sense_info>
+						<sense_code>1396011</sense_code>
+						<type>일반어</type>
+						<definition><![CDATA[자음의 하나. 혀끝을 윗잇몸에 붙였다가 떼면서 날숨을 콧구멍으로 내보낼 때 나는 소리이다.]]></definition>
+						<definition_original><![CDATA[자음의 하나. 혀끝을 윗잇몸에 붙였다가 떼면서 날숨을 콧구멍으로 내보낼 때 나는 소리이다.]]></definition_original>
+						<cat_info>
+							<cat>언어</cat>
+						</cat_info>
+						<example_info>
+						</example_info>
+					</sense_info>
+				</comm_pattern_info>
+			</pos_info>
+		</word_info>
+	</item>
+</channel>
+</script>
+
+  <!-- Application Logic -->
+  <script>
+    /**
+     * State Management
+     */
+    const state = {
+      channel: {
+        title: '사전 검색',
+        link: 'https:stdict.korean.go.kr',
+        description: '사전 검색 결과',
+        lastBuildDate: '20261105 12:56:45',
+        total: '436588',
+      },
+      items: [],
+      filteredItems: [],
+      selectedId: null,
+      splitHomonym: true,
+      filters: {
+        query: '',
+        pos: '전체',
+        wordUnit: '전체',
+        wordType: '전체',
+        cat: '전체',
+        hasStudy: false,
+        hasMedia: false,
+        sort: 'xml',
+      },
+    };
+
+    /**
+     * Helper: Extract direct text or joined texts from XML nodes
+     */
+    function getText(parent, selector) {
+      if (!parent) return '';
+      const el = selector ? parent.querySelector(selector) : parent;
+      return el && el.textContent ? el.textContent.trim() : '';
+    }
+
+    function getAllTexts(parent, selector) {
+      if (!parent) return [];
+      return Array.from(parent.querySelectorAll(selector))
+        .map((el) => (el.textContent || '').trim())
+        .filter(Boolean);
+    }
+
+    /**
+     * Helper: Parse homonym suffix like "ㄴ01" -> { base: "ㄴ", num: "01" }
+     */
+    function parseHomonym(rawWord) {
+      const match = /^(.+?)(\d{2,})$/.exec(rawWord || '');
+      if (match) {
+        return { base: match[1], num: match[2], raw: rawWord };
+      }
+      return { base: rawWord || '', num: '', raw: rawWord || '' };
+    }
+
+    /**
+     * Helper: Clean XML/dictionary markup tags (<sense_no>, <word_no>, <sp_no>, <IN>, etc.)
+     * for plain text display while keeping readable content.
+     */
+    function cleanDictionaryText(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/<IN>/gi, '')
+        .replace(/<\/IN>/gi, '')
+        .replace(/<\/?(?:sense_no|word_no|sp_no|sup|sub)[^>]*>/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    /**
+     * Helper: Render <IN> highlighted HTML safely for study_def and definitions
+     */
+    function renderHighlightedMarkup(rawStr) {
+      if (!rawStr) return '';
+      // Split by <IN>...</IN> tags first so we escape plain text safely
+      const parts = String(rawStr).split(/(<IN>[\s\S]*?<\/IN>)/gi);
+      return parts
+        .map((part) => {
+          const inMatch = /^<IN>([\s\S]*?)<\/IN>$/i.exec(part);
+          if (inMatch) {
+            const innerClean = escapeHtml(cleanDictionaryText(inMatch[1]));
+            return `<mark class="px-1 py-0.5 rounded bg-amber-100 text-amber-950 font-semibold border border-amber-300/70">${innerClean}</mark>`;
+          }
+          const cleaned = cleanDictionaryText(part);
+          return escapeHtml(cleaned);
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/`/g, '&#96;');
+    }
+
+    /**
+     * Serialize an XML Element cleanly for raw XML inspection
+     */
+    function serializeXmlElement(el) {
+      try {
+        const serializer = new XMLSerializer();
+        let raw = serializer.serializeToString(el);
+        // Light indentation for readability
+        raw = raw.replace(/></g, '>\n<');
+        const lines = raw.split('\n');
+        let indent = 0;
+        return lines
+          .map((line) => {
+            const trimmed = line.trim();
+            if (/^<\/[^>]+>/.test(trimmed)) {
+              indent = Math.max(0, indent - 1);
+            }
+            const pad = '  '.repeat(indent);
+            if (/^<[^!?/][^>]*[^/]>/.test(trimmed) && !/<[^>]+>.*<\/[^>]+>/.test(trimmed)) {
+              indent += 1;
+            }
+            return pad + trimmed;
+          })
+          .join('\n');
+      } catch (err) {
+        return el.textContent || '';
+      }
+    }
+
+    /**
+     * Parse Korean Dictionary XML string (stdict.korean.go.kr format)
+     */
+    function parseDictionaryXml(xmlString) {
+      if (!xmlString || !xmlString.trim()) {
+        throw new Error('XML 내용이 비어 있습니다.');
+      }
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlString, 'application/xml');
+
+      const parseError = doc.querySelector('parsererror');
+      if (parseError) {
+        throw new Error('XML 구문 오류가 발생했습니다: ' + (parseError.textContent || '').slice(0, 120));
+      }
+
+      const channelEl = doc.querySelector('channel');
+      const channelMeta = {
+        title: getText(channelEl, 'title') || '사전 검색',
+        link: getText(channelEl, 'link') || 'https://stdict.korean.go.kr',
+        description: getText(channelEl, 'description') || '사전 검색 결과',
+        lastBuildDate: getText(channelEl, 'lastBuildDate') || '-',
+        total: getText(channelEl, 'total') || '0',
+      };
+
+      const itemEls = Array.from(doc.querySelectorAll('channel > item'));
+      if (itemEls.length === 0) {
+        // Fallback if <item> is top-level
+        itemEls.push(...Array.from(doc.querySelectorAll('item')));
+      }
+
+      const parsedItems = itemEls.map((itemEl, index) => {
+        const targetCode = getText(itemEl, 'target_code') || String(index + 1);
+        const wordInfo = itemEl.querySelector('word_info') || itemEl;
+
+        const word = getText(wordInfo, 'word') || '(표제어 없음)';
+        const homonym = parseHomonym(word);
+        const wordUnit = getText(wordInfo, 'word_unit') || '';
+        const wordType = getText(wordInfo, 'word_type') || '';
+
+        // Pronunciation info
+        const pronunciations = getAllTexts(wordInfo, 'pronunciation_info > pronunciation');
+
+        // Conjugation info
+        const conjugations = getAllTexts(wordInfo, 'conju_info conjugation');
+
+        // Original language info
+        const originalLanguages = Array.from(wordInfo.querySelectorAll('original_language_info')).map((ol) => ({
+          original_language: getText(ol, 'original_language'),
+          language_type: getText(ol, 'language_type'),
+        })).filter((o) => o.original_language || o.language_type);
+
+        // Item-level lexical info (if any)
+        const itemLexical = Array.from(wordInfo.querySelectorAll(':scope > lexical_info')).map((lx) => ({
+          word: getText(lx, 'word'),
+          unit: getText(lx, 'unit'),
+          type: getText(lx, 'type'),
+          link_target_code: getText(lx, 'link_target_code'),
+          link: getText(lx, 'link'),
+        }));
+
+        // POS info -> comm_pattern_info -> sense_info
+        const posInfos = Array.from(wordInfo.querySelectorAll('pos_info')).map((posEl) => {
+          const pos = getText(posEl, 'pos') || '품사 없음';
+          const posCode = getText(posEl, 'pos_code');
+
+          const commPatterns = Array.from(posEl.querySelectorAll('comm_pattern_info')).map((cpEl) => {
+            const commPatternCode = getText(cpEl, 'comm_pattern_code');
+            const grammarInfo = getText(cpEl, 'grammar_info');
+
+            const senses = Array.from(cpEl.querySelectorAll('sense_info')).map((sEl) => {
+              const senseCode = getText(sEl, 'sense_code');
+              const type = getText(sEl, 'type');
+              const definitionRaw = getText(sEl, 'definition') || getText(sEl, 'definition_original');
+              const definitionClean = cleanDictionaryText(definitionRaw);
+              const senseGrammar = getText(sEl, 'sense_grammar_info') || getText(sEl, 'grammar_info');
+              const cats = getAllTexts(sEl, 'cat_info > cat');
+
+              const examples = Array.from(sEl.querySelectorAll('example_info > example, example_info example')).map((exEl) => ({
+                example: getText(exEl, 'example') || (exEl.tagName.toLowerCase() === 'example' ? (exEl.textContent || '').trim() : ''),
+                source: getText(exEl, 'source'),
+              })).filter((ex) => ex.example || ex.source);
+
+              // Sometimes <example> and <source> are siblings under <example_info>
+              if (examples.length === 0) {
+                const exInfoEl = sEl.querySelector('example_info');
+                if (exInfoEl) {
+                  const directEx = getAllTexts(exInfoEl, ':scope > example');
+                  const directSrc = getAllTexts(exInfoEl, ':scope > source');
+                  directEx.forEach((txt, i) => {
+                    examples.push({ example: txt, source: directSrc[i] || '' });
+                  });
+                }
+              }
+
+              const multimedia = Array.from(sEl.querySelectorAll('multimedia_info')).map((mEl) => ({
+                label: getText(mEl, 'label'),
+                type: getText(mEl, 'type'),
+                link: getText(mEl, 'link'),
+              })).filter((m) => m.label || m.type || m.link);
+
+              const lexical = Array.from(sEl.querySelectorAll('lexical_info')).map((lEl) => ({
+                word: getText(lEl, 'word'),
+                unit: getText(lEl, 'unit'),
+                type: getText(lEl, 'type'),
+                link_target_code: getText(lEl, 'link_target_code'),
+                link: getText(lEl, 'link'),
+              })).filter((l) => l.word || l.type || l.link);
+
+              // Study info inside sense_info or item
+              const studyInfos = Array.from(sEl.querySelectorAll('study_info')).map((stEl) => ({
+                study_def: getText(stEl, 'study_def'),
+              })).filter((st) => st.study_def);
+
+              return {
+                sense_code: senseCode,
+                type,
+                definitionRaw,
+                definitionClean,
+                senseGrammar,
+                cats,
+                examples,
+                multimedia,
+                lexical,
+                studyInfos,
+              };
+            });
+
+            return {
+              commPatternCode,
+              grammarInfo,
+              senses,
+            };
+          });
+
+          return {
+            pos,
+            posCode,
+            commPatterns,
+          };
+        });
+
+        // Also check item-level study_info
+        const itemStudyInfos = Array.from(itemEl.querySelectorAll(':scope > study_info, word_info > study_info')).map((stEl) => ({
+          study_def: getText(stEl, 'study_def'),
+        })).filter((st) => st.study_def);
+
+        // Flatten useful summary fields for fast filtering & search
+        const allPos = posInfos.map((p) => p.pos).filter(Boolean);
+        const primaryPos = allPos[0] || '품사 없음';
+
+        const allCats = [];
+        const allDefinitions = [];
+        const allExamples = [];
+        const allLexical = [];
+        const allMultimedia = [];
+        const allStudy = [...itemStudyInfos];
+
+        posInfos.forEach((p) => {
+          p.commPatterns.forEach((cp) => {
+            cp.senses.forEach((s) => {
+              s.cats.forEach((c) => allCats.push(c));
+              if (s.definitionClean) allDefinitions.push(s.definitionClean);
+              s.examples.forEach((ex) => allExamples.push(`${ex.example} ${ex.source}`));
+              s.lexical.forEach((lx) => allLexical.push(`${lx.word} ${lx.type} ${lx.unit}`));
+              s.multimedia.forEach((mm) => allMultimedia.push(`${mm.label} ${mm.type} ${mm.link}`));
+              s.studyInfos.forEach((st) => allStudy.push(st));
+            });
+          });
+        });
+
+        itemLexical.forEach((lx) => allLexical.push(`${lx.word} ${lx.type} ${lx.unit}`));
+
+        const searchableBlob = [
+          targetCode,
+          word,
+          homonym.base,
+          wordUnit,
+          wordType,
+          allPos.join(' '),
+          pronunciations.join(' '),
+          conjugations.join(' '),
+          originalLanguages.map((o) => `${o.original_language} ${o.language_type}`).join(' '),
+          allCats.join(' '),
+          allDefinitions.join(' '),
+          allExamples.join(' '),
+          allLexical.join(' '),
+          allMultimedia.join(' '),
+          allStudy.map((st) => cleanDictionaryText(st.study_def)).join(' '),
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        return {
+          id: `${targetCode}-${index}`,
+          xmlIndex: index,
+          targetCode,
+          word,
+          homonym,
+          wordUnit,
+          wordType,
+          primaryPos,
+          allPos,
+          pronunciations,
+          conjugations,
+          originalLanguages,
+          itemLexical,
+          posInfos,
+          allCats: Array.from(new Set(allCats)),
+          firstDefinition: allDefinitions[0] || '',
+          hasStudy: allStudy.length > 0,
+          hasMedia: allMultimedia.length > 0,
+          allStudy,
+          rawXml: serializeXmlElement(itemEl),
+          searchableBlob,
+        };
+      });
+
+      return { channelMeta, items: parsedItems };
+    }
+
+    /**
+     * Show non-blocking status toast
+     */
+    function showToast(message, variant = 'info') {
+      const toast = document.getElementById('status-toast');
+      const textEl = document.getElementById('status-toast-text');
+      textEl.textContent = message;
+
+      toast.className = 'mx-3 sm:mx-6 mt-3 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-3';
+      if (variant === 'error') {
+        toast.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+      } else if (variant === 'success') {
+        toast.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+      } else {
+        toast.classList.add('bg-indigo-50', 'border-indigo-200', 'text-indigo-800');
+      }
+      toast.classList.remove('hidden');
+    }
+
+    function hideToast() {
+      document.getElementById('status-toast').classList.add('hidden');
+    }
+
+    /**
+     * Populate Category dropdown dynamically from loaded items
+     */
+    function rebuildCategoryOptions() {
+      const select = document.getElementById('filter-cat');
+      const prevValue = state.filters.cat;
+      const catSet = new Set();
+      state.items.forEach((item) => {
+        item.allCats.forEach((c) => catSet.add(c));
+      });
+      const sortedCats = Array.from(catSet).sort((a, b) => a.localeCompare(b, 'ko'));
+
+      select.innerHTML = '<option value="전체">분야(cat): 전체</option>';
+      sortedCats.forEach((cat) => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+      });
+
+      if (prevValue !== '전체' && catSet.has(prevValue)) {
+        select.value = prevValue;
+      } else {
+        state.filters.cat = '전체';
+        select.value = '전체';
+      }
+    }
+
+    /**
+     * Apply filters & sorting
+     */
+    function applyFiltersAndSort() {
+      const q = state.filters.query.trim().toLowerCase();
+      const { pos, wordUnit, wordType, cat, hasStudy, hasMedia, sort } = state.filters;
+
+      let result = state.items.filter((item) => {
+        if (pos !== '전체' && !item.allPos.includes(pos)) return false;
+        if (wordUnit !== '전체' && item.wordUnit !== wordUnit) return false;
+        if (wordType !== '전체' && item.wordType !== wordType) return false;
+        if (cat !== '전체' && !item.allCats.includes(cat)) return false;
+        if (hasStudy && !item.hasStudy) return false;
+        if (hasMedia && !item.hasMedia) return false;
+        if (q && !item.searchableBlob.includes(q)) return false;
+        return true;
+      });
+
+      if (sort === 'word') {
+        result = [...result].sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+      } else if (sort === 'target_code') {
+        result = [...result].sort((a, b) => {
+          const numA = Number(a.targetCode);
+          const numB = Number(b.targetCode);
+          if (!Number.isNaN(numA) && !Number.isNaN(numB)) {
+            return numA - numB;
+          }
+          return a.targetCode.localeCompare(b.targetCode, 'ko');
+        });
+      } else {
+        result = [...result].sort((a, b) => a.xmlIndex - b.xmlIndex);
+      }
+
+      state.filteredItems = result;
+
+      // Ensure selectedId remains valid within filtered list if possible
+      if (state.filteredItems.length === 0) {
+        state.selectedId = null;
+      } else if (!state.filteredItems.some((it) => it.id === state.selectedId)) {
+        state.selectedId = state.filteredItems[0].id;
+      }
+
+      renderHeaderMeta();
+      renderEntryList();
+      renderDetailInspector();
+    }
+
+    /**
+     * Render Header & Metadata Bar
+     */
+    function renderHeaderMeta() {
+      document.getElementById('channel-title').textContent = state.channel.title;
+      document.getElementById('channel-desc').textContent = state.channel.description;
+      const linkEl = document.getElementById('channel-link');
+      linkEl.textContent = state.channel.link;
+      // Ensure clickable href has protocol if needed
+      const rawLink = state.channel.link.trim();
+      if (rawLink.startsWith('http://') || rawLink.startsWith('https://')) {
+        linkEl.href = rawLink;
+      } else if (rawLink.startsWith('https:')) {
+        linkEl.href = 'https://' + rawLink.slice(6).replace(/^\/+/, '');
+      } else {
+        linkEl.href = 'https://stdict.korean.go.kr';
+      }
+
+      document.getElementById('meta-build-date').textContent = state.channel.lastBuildDate;
+      const totalNum = Number(state.channel.total);
+      document.getElementById('meta-total').textContent = Number.isNaN(totalNum)
+        ? state.channel.total
+        : totalNum.toLocaleString('ko-KR');
+      document.getElementById('meta-loaded').textContent = state.items.length.toLocaleString('ko-KR');
+      document.getElementById('meta-filtered').textContent = state.filteredItems.length.toLocaleString('ko-KR');
+      document.getElementById('list-count-badge').textContent = `${state.filteredItems.length.toLocaleString('ko-KR')}건`;
+      document.getElementById('raw-word-status').textContent = state.splitHomonym ? 'ON' : 'OFF';
+    }
+
+    /**
+     * Format Headword HTML (with or without homonym badge)
+     */
+    function formatHeadwordHtml(item, sizeClass = 'text-base font-bold') {
+      if (!state.splitHomonym || !item.homonym.num) {
+        return `<span class="${sizeClass} text-slate-900">${escapeHtml(item.word)}</span>`;
+      }
+      return `
+        <span class="inline-flex items-baseline gap-1.5">
+          <span class="${sizeClass} text-slate-900">${escapeHtml(item.homonym.base)}</span>
+          <span class="inline-flex items-center px-1.5 py-0.2 rounded-md text-[11px] font-mono font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200 align-middle">
+            ${escapeHtml(item.homonym.num)}
+          </span>
+        </span>
+      `;
+    }
+
+    /**
+     * Render Master List
+     */
+    function renderEntryList() {
+      const listEl = document.getElementById('entry-list');
+
+      if (state.filteredItems.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-8 text-center text-sm text-slate-500">
+            조건에 맞는 사전 항목이 없습니다.<br />
+            <button type="button" id="empty-reset-btn" class="mt-3 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer">
+              필터 초기화
+            </button>
+          </div>
+        `;
+        const btn = document.getElementById('empty-reset-btn');
+        if (btn) btn.addEventListener('click', resetFilters);
+        return;
+      }
+
+      listEl.innerHTML = state.filteredItems
+        .map((item) => {
+          const isSelected = item.id === state.selectedId;
+          const pronText = item.pronunciations.length ? `[${item.pronunciations.join(', ')}]` : '';
+          return `
+            <button
+              type="button"
+              data-entry-id="${escapeAttr(item.id)}"
+              class="w-full text-left px-4 py-3 transition flex flex-col gap-1 cursor-pointer ${
+                isSelected
+                  ? 'bg-indigo-50/90 border-l-4 border-l-indigo-600'
+                  : 'hover:bg-slate-50 border-l-4 border-l-transparent'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                  ${formatHeadwordHtml(item, 'text-[15px] font-bold')}
+                  ${pronText ? `<span class="text-xs text-slate-500 font-normal">${escapeHtml(pronText)}</span>` : ''}
+                </div>
+                <span class="text-[11px] font-mono text-slate-400 shrink-0">#${escapeHtml(item.targetCode)}</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">${escapeHtml(item.primaryPos)}</span>
+                ${item.wordType ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">${escapeHtml(item.wordType)}</span>` : ''}
+                ${item.wordUnit ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">${escapeHtml(item.wordUnit)}</span>` : ''}
+                ${item.hasStudy ? `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">학습</span>` : ''}
+                ${item.hasMedia ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">미디어</span>` : ''}
+              </div>
+
+              ${
+                item.firstDefinition
+                  ? `<p class="text-xs text-slate-600 line-clamp-2 leading-relaxed mt-0.5">${escapeHtml(item.firstDefinition)}</p>`
+                  : `<p class="text-xs text-slate-400 italic mt-0.5">뜻풀이 정보 없음</p>`
+              }
+            </button>
+          `;
+        })
+        .join('');
+
+      // Attach click handlers
+      listEl.querySelectorAll('[data-entry-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-entry-id');
+          selectEntry(id, false);
+        });
+      });
+    }
+
+    /**
+     * Select an entry by ID
+     */
+    function selectEntry(id, shouldScrollList = false) {
+      state.selectedId = id;
+      renderEntryList();
+      renderDetailInspector();
+
+      if (shouldScrollList) {
+        const activeBtn = document.querySelector(`#entry-list [data-entry-id="${CSS.escape(id)}"]`);
+        if (activeBtn) {
+          activeBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    }
+
+    /**
+     * Render Detail Inspector for selected item
+     */
+    function renderDetailInspector() {
+      const container = document.getElementById('detail-inspector');
+      const item = state.filteredItems.find((it) => it.id === state.selectedId) || null;
+
+      if (!item) {
+        container.innerHTML = `
+          <div class="h-64 flex flex-col items-center justify-center text-center text-slate-400">
+            <p class="text-sm font-medium text-slate-600">선택된 사전 항목이 없습니다.</p>
+            <p class="text-xs mt-1">목록에서 단어를 선택하거나 검색 필터를 조정해 보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Original language badges
+      const origLangHtml = item.originalLanguages.length
+        ? item.originalLanguages
+            .map(
+              (ol) => `
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+                <strong class="text-slate-900 font-semibold">${escapeHtml(ol.original_language || '-')}</strong>
+                ${ol.language_type ? `<span class="text-slate-500">(${escapeHtml(ol.language_type)})</span>` : ''}
+              </span>
+            `
+            )
+            .join('')
+        : `<span class="text-xs text-slate-400">정보 없음</span>`;
+
+      // Pronunciation & Conjugation
+      const pronHtml = item.pronunciations.length
+        ? item.pronunciations
+            .map((p) => `<span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-medium border border-indigo-100">[${escapeHtml(p)}]</span>`)
+            .join('')
+        : `<span class="text-xs text-slate-400">정보 없음</span>`;
+
+      const conjHtml = item.conjugations.length
+        ? item.conjugations
+            .map((c) => `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-mono">${escapeHtml(c)}</span>`)
+            .join('')
+        : `<span class="text-xs text-slate-400">없음</span>`;
+
+      // POS -> comm_pattern -> sense hierarchy
+      let senseCounter = 0;
+      const posSectionsHtml = item.posInfos
+        .map((posBlock) => {
+          const cpHtml = posBlock.commPatterns
+            .map((cp) => {
+              const sensesHtml = cp.senses
+                .map((s) => {
+                  senseCounter += 1;
+                  const examplesHtml = s.examples.length
+                    ? `
+                      <div class="mt-3 space-y-1.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">용례 (example_info)</div>
+                        <ul class="space-y-1">
+                          ${s.examples
+                            .map(
+                              (ex) => `
+                            <li class="text-xs sm:text-sm text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+                              <span>“${escapeHtml(cleanDictionaryText(ex.example))}”</span>
+                              ${ex.source ? `<span class="text-[11px] text-slate-500 shrink-0">— ${escapeHtml(ex.source)}</span>` : ''}
+                            </li>
+                          `
+                            )
+                            .join('')}
+                        </ul>
+                      </div>
+                    `
+                    : '';
+
+                  const mediaHtml = s.multimedia.length
+                    ? `
+                      <div class="mt-3">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">멀티미디어 (multimedia_info)</div>
+                        <div class="flex flex-wrap gap-2">
+                          ${s.multimedia
+                            .map((m) => {
+                              const safeHref = m.link && /^https?:\/\//i.test(m.link) ? escapeAttr(m.link) : '';
+                              return `
+                                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+                                  <span class="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-semibold">${escapeHtml(m.type || '미디어')}</span>
+                                  <span class="font-medium">${escapeHtml(m.label || '자료')}</span>
+                                  ${
+                                    safeHref
+                                      ? `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="underline font-mono text-[11px] text-sky-700 hover:text-sky-950">보기 ↗</a>`
+                                      : ''
+                                  }
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                      </div>
+                    `
+                    : '';
+
+                  const lexicalHtml = s.lexical.length
+                    ? `
+                      <div class="mt-3">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">어휘·의미 관계 (lexical_info)</div>
+                        <div class="flex flex-wrap gap-2">
+                          ${s.lexical
+                            .map((lx) => {
+                              const safeHref = lx.link && /^https?:\/\//i.test(lx.link) ? escapeAttr(lx.link) : '';
+                              return `
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-slate-800">
+                                  ${lx.type ? `<span class="px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-950 text-[10px] font-semibold">${escapeHtml(lx.type)}</span>` : ''}
+                                  <strong class="font-semibold">${escapeHtml(lx.word || '-')}</strong>
+                                  ${lx.unit ? `<span class="text-[11px] text-slate-500">[${escapeHtml(lx.unit)}]</span>` : ''}
+                                  ${lx.link_target_code ? `<span class="text-[11px] font-mono text-slate-400">(${escapeHtml(lx.link_target_code)})</span>` : ''}
+                                  ${
+                                    safeHref
+                                      ? `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline text-[11px]">사전 ↗</a>`
+                                      : ''
+                                  }
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                      </div>
+                    `
+                    : '';
+
+                  const senseStudyHtml = s.studyInfos.length
+                    ? `
+                      <div class="mt-3 p-3 rounded-xl bg-purple-50/70 border border-purple-200">
+                        <div class="text-[11px] font-semibold text-purple-800 mb-1">학습 정보 (study_info)</div>
+                        <div class="space-y-1.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                          ${s.studyInfos.map((st) => `<div>${renderHighlightedMarkup(st.study_def)}</div>`).join('')}
+                        </div>
+                      </div>
+                    `
+                    : '';
+
+                  return `
+                    <div class="p-4 rounded-xl border border-slate-200 bg-white">
+                      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold">
+                            ${senseCounter}
+                          </span>
+                          ${s.type ? `<span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(s.type)}</span>` : ''}
+                          ${
+                            s.cats.length
+                              ? s.cats
+                                  .map((c) => `<span class="text-xs font-medium px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200/70">분야: ${escapeHtml(c)}</span>`)
+                                  .join('')
+                              : ''
+                          }
+                          ${
+                            s.senseGrammar || cp.grammarInfo
+                              ? `<span class="text-xs font-medium px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200/70">문법: ${escapeHtml(s.senseGrammar || cp.grammarInfo)}</span>`
+                              : ''
+                          }
+                        </div>
+                        <div class="text-[11px] font-mono text-slate-400">
+                          ${s.sense_code ? `sense_code: ${escapeHtml(s.sense_code)}` : ''}
+                          ${cp.commPatternCode ? ` · pattern: ${escapeHtml(cp.commPatternCode)}` : ''}
+                        </div>
+                      </div>
+
+                      <p class="text-sm sm:text-[15px] text-slate-900 leading-relaxed font-normal">
+                        ${renderHighlightedMarkup(s.definitionRaw)}
+                      </p>
+
+                      ${examplesHtml}
+                      ${mediaHtml}
+                      ${lexicalHtml}
+                      ${senseStudyHtml}
+                    </div>
+                  `;
+                })
+                .join('');
+
+              return `<div class="space-y-3">${sensesHtml}</div>`;
+            })
+            .join('');
+
+          return `
+            <div class="space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">${escapeHtml(posBlock.pos)}</span>
+                  ${posBlock.posCode ? `<span class="text-xs font-mono text-slate-400">pos_code: ${escapeHtml(posBlock.posCode)}</span>` : ''}
+                </div>
+              </div>
+              ${cpHtml}
+            </div>
+          `;
+        })
+        .join('');
+
+      // Item-level lexical & study info if present outside sense_info
+      const itemExtraLexicalHtml = item.itemLexical.length
+        ? `
+          <div class="mt-4 p-3.5 rounded-xl bg-amber-50/60 border border-amber-200">
+            <div class="text-xs font-semibold text-amber-900 mb-1.5">표제어 관련 어휘 (lexical_info)</div>
+            <div class="flex flex-wrap gap-2">
+              ${item.itemLexical
+                .map(
+                  (lx) => `
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-xs">
+                  <span class="font-semibold text-slate-900">${escapeHtml(lx.word)}</span>
+                  ${lx.type ? `<span class="text-amber-800">(${escapeHtml(lx.type)})</span>` : ''}
+                  ${lx.unit ? `<span class="text-slate-400">[${escapeHtml(lx.unit)}]</span>` : ''}
+                </span>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
+      const itemStudyHtml =
+        item.allStudy.length > 0 && !item.posInfos.some((p) => p.commPatterns.some((cp) => cp.senses.some((s) => s.studyInfos.length > 0)))
+          ? `
+            <div class="mt-4 p-4 rounded-xl bg-purple-50 border border-purple-200">
+              <div class="text-xs font-bold text-purple-900 mb-1.5">학습 정보 (study_info)</div>
+              <div class="space-y-1.5 text-sm text-slate-800 leading-relaxed">
+                ${item.allStudy.map((st) => `<div>${renderHighlightedMarkup(st.study_def)}</div>`).join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+      container.innerHTML = `
+        <!-- Headword Header -->
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200">
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              ${formatHeadwordHtml(item, 'text-2xl sm:text-3xl font-bold')}
+              ${item.wordUnit ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">${escapeHtml(item.wordUnit)}</span>` : ''}
+              ${item.wordType ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900">${escapeHtml(item.wordType)}</span>` : ''}
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <span>target_code: <strong class="font-mono text-slate-800">${escapeHtml(item.targetCode)}</strong></span>
+              <span>XML 순번: <strong class="font-mono text-slate-800">#${item.xmlIndex + 1}</strong></span>
+              ${item.homonym.num ? `<span>원본 표기: <strong class="font-mono text-slate-800">${escapeHtml(item.word)}</strong></span>` : ''}
+            </div>
+          </div>
+
+          <button
+            id="btn-copy-raw-xml"
+            type="button"
+            class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+          >
+            항목 XML 복사
+          </button>
+        </div>
+
+        <!-- Pronunciation, Conjugation & Original Language Grid -->
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">발음 (pronunciation_info)</div>
+            <div class="flex flex-wrap gap-1.5">${pronHtml}</div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">활용 (conju_info)</div>
+            <div class="flex flex-wrap gap-1.5">${conjHtml}</div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">원어 (original_language_info)</div>
+            <div class="flex flex-wrap gap-1.5">${origLangHtml}</div>
+          </div>
+        </div>
+
+        ${itemExtraLexicalHtml}
+        ${itemStudyHtml}
+
+        <!-- Senses -->
+        <div class="mt-5 space-y-4">
+          ${posSectionsHtml || '<div class="text-sm text-slate-400">품사 및 뜻풀이 정보가 없습니다.</div>'}
+        </div>
+
+        <!-- Collapsible Raw XML Snippet -->
+        <details class="mt-6 rounded-xl border border-slate-200 bg-slate-900 text-slate-100 overflow-hidden">
+          <summary class="px-4 py-2.5 text-xs font-mono font-medium bg-slate-800 hover:bg-slate-700/90 cursor-pointer select-none flex items-center justify-between">
+            <span>원본 XML 스니펫 (&lt;item target_code="${escapeHtml(item.targetCode)}"&gt;)</span>
+            <span class="text-slate-400">클릭하여 펼치기/접기</span>
+          </summary>
+          <pre class="p-4 text-xs font-mono overflow-x-auto leading-relaxed text-emerald-300"><code>${escapeHtml(item.rawXml)}</code></pre>
+        </details>
+      `;
+
+      // Copy raw XML button handler using execCommand fallback for iframe safety
+      const copyBtn = document.getElementById('btn-copy-raw-xml');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+          const ta = document.createElement('textarea');
+          ta.value = item.rawXml;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'absolute';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast(`표제어 "${item.word}" (target_code: ${item.targetCode})의 XML을 클립보드에 복사했습니다.`, 'success');
+          } catch (err) {
+            showToast('클립보드 복사에 실패했습니다.', 'error');
+          } finally {
+            document.body.removeChild(ta);
+          }
+        });
+      }
+    }
+
+    /**
+     * Reset all search and filter controls
+     */
+    function resetFilters() {
+      state.filters = {
+        query: '',
+        pos: '전체',
+        wordUnit: '전체',
+        wordType: '전체',
+        cat: '전체',
+        hasStudy: false,
+        hasMedia: false,
+        sort: 'xml',
+      };
+
+      document.getElementById('search-input').value = '';
+      document.getElementById('btn-clear-search').classList.add('hidden');
+      document.getElementById('filter-pos').value = '전체';
+      document.getElementById('filter-unit').value = '전체';
+      document.getElementById('filter-type').value = '전체';
+      document.getElementById('filter-cat').value = '전체';
+      document.getElementById('filter-has-study').checked = false;
+      document.getElementById('filter-has-media').checked = false;
+      document.getElementById('sort-select').value = 'xml';
+
+      applyFiltersAndSort();
+    }
+
+    /**
+     * Load XML string into application state
+     */
+    function loadXmlString(xmlStr, sourceLabel = 'XML') {
+      try {
+        const { channelMeta, items } = parseDictionaryXml(xmlStr);
+        state.channel = channelMeta;
+        state.items = items;
+        state.selectedId = items.length > 0 ? items[0].id : null;
+        rebuildCategoryOptions();
+        applyFiltersAndSort();
+        showToast(`${sourceLabel}에서 ${items.length.toLocaleString('ko-KR')}개 항목을 불러왔습니다.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'XML 파싱 중 오류가 발생했습니다.', 'error');
+      }
+    }
+
+    /**
+     * Bind UI & Keyboard Events
+     */
+    function bindEvents() {
+      // Toast close
+      document.getElementById('status-toast-close').addEventListener('click', hideToast);
+
+      // Homonym split toggle
+      document.getElementById('btn-toggle-raw-word').addEventListener('click', () => {
+        state.splitHomonym = !state.splitHomonym;
+        renderHeaderMeta();
+        renderEntryList();
+        renderDetailInspector();
+      });
+
+      // Search input
+      const searchInput = document.getElementById('search-input');
+      const clearSearchBtn = document.getElementById('btn-clear-search');
+      searchInput.addEventListener('input', (e) => {
+        state.filters.query = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !e.target.value);
+        applyFiltersAndSort();
+      });
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.filters.query = '';
+        clearSearchBtn.classList.add('hidden');
+        applyFiltersAndSort();
+        searchInput.focus();
+      });
+
+      // Filter & sort controls
+      document.getElementById('filter-pos').addEventListener('change', (e) => {
+        state.filters.pos = e.target.value;
+        applyFiltersAndSort();
+      });
+      document.getElementById('filter-unit').addEventListener('change', (e) => {
+        state.filters.wordUnit = e.target.value;
+        applyFiltersAndSort();
+      });
+      document.getElementById('filter-type').addEventListener('change', (e) => {
+        state.filters.wordType = e.target.value;
+        applyFiltersAndSort();
+      });
+      document.getElementById('filter-cat').addEventListener('change', (e) => {
+        state.filters.cat = e.target.value;
+        applyFiltersAndSort();
+      });
+      document.getElementById('filter-has-study').addEventListener('change', (e) => {
+        state.filters.hasStudy = e.target.checked;
+        applyFiltersAndSort();
+      });
+      document.getElementById('filter-has-media').addEventListener('change', (e) => {
+        state.filters.hasMedia = e.target.checked;
+        applyFiltersAndSort();
+      });
+      document.getElementById('sort-select').addEventListener('change', (e) => {
+        state.filters.sort = e.target.value;
+        applyFiltersAndSort();
+      });
+      document.getElementById('btn-reset-filters').addEventListener('click', resetFilters);
+
+      // XML Modal controls
+      const modal = document.getElementById('xml-modal');
+      const openModal = () => modal.classList.remove('hidden');
+      const closeModal = () => modal.classList.add('hidden');
+
+      document.getElementById('btn-open-xml-modal').addEventListener('click', openModal);
+      document.getElementById('btn-close-xml-modal').addEventListener('click', closeModal);
+      document.getElementById('btn-cancel-xml-modal').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+
+      // File upload
+      document.getElementById('xml-file-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const content = ev.target && ev.target.result ? String(ev.target.result) : '';
+          loadXmlString(content, file.name);
+          closeModal();
+          e.target.value = '';
+        };
+        reader.onerror = () => {
+          showToast('파일을 읽는 도중 오류가 발생했습니다.', 'error');
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+
+      // Apply pasted XML
+      document.getElementById('btn-apply-pasted-xml').addEventListener('click', () => {
+        const pasted = document.getElementById('xml-paste-textarea').value;
+        if (!pasted.trim()) {
+          showToast('붙여넣은 XML 내용이 비어 있습니다.', 'error');
+          return;
+        }
+        loadXmlString(pasted, '붙여넣은 XML');
+        closeModal();
+      });
+
+      // Restore default 1622554_5000.xml
+      document.getElementById('btn-restore-default-xml').addEventListener('click', () => {
+        const defaultXml = document.getElementById('default-dictionary-xml').textContent || '';
+        document.getElementById('xml-paste-textarea').value = '';
+        loadXmlString(defaultXml, '1622554_5000.xml');
+        closeModal();
+      });
+
+      // Keyboard navigation: Up/Down arrows & '/' to focus search
+      window.addEventListener('keydown', (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+
+        if (e.key === '/' && !isTyping && modal.classList.contains('hidden')) {
+          e.preventDefault();
+          searchInput.focus();
+          return;
+        }
+
+        if (!isTyping && modal.classList.contains('hidden') && state.filteredItems.length > 0) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const currentIdx = state.filteredItems.findIndex((it) => it.id === state.selectedId);
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            const nextIdx =
+              currentIdx === -1
+                ? 0
+                : Math.min(state.filteredItems.length - 1, Math.max(0, currentIdx + delta));
+            selectEntry(state.filteredItems[nextIdx].id, true);
+          }
+        }
+      });
+    }
+
+    /**
+     * Initialize App on Load
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      const defaultXml = document.getElementById('default-dictionary-xml').textContent || '';
+      loadXmlString(defaultXml, '1622554_5000.xml');
+      // Hide initial load toast so the workspace stays clean on first paint
+      hideToast();
+    });
+  </script>
+</body>
+</html>
