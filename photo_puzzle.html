@@ -718,7 +718,7 @@
 
     /* ---------------- IndexedDB: 최근 연 이미지 영구 보관 ---------------- */
     function openImageDB() {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         if (!window.indexedDB) {
           resolve(null);
           return;
@@ -1093,7 +1093,6 @@
       const y = e.clientY - activeDrag.offsetY;
       activeDrag.ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
 
-      // O(1) grid coordinate hit-testing (elementFromPoint 호출 없이 즉시 계산)
       const b = activeDrag.boardRect;
       const pad = 6;
       const gap = 2;
@@ -1186,7 +1185,6 @@
           div.style.backgroundSize = `${boardW}px ${boardH}px`;
           div.style.backgroundPosition = `-${origC * tileW}px -${origR * tileH}px`;
 
-          // Mode 1에서만 번호 표시, Mode 2에서는 번호 숨김
           if (isMode1) {
             const badge = document.createElement('span');
             badge.className = 'num';
