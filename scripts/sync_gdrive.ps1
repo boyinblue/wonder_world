@@ -17,18 +17,33 @@ Write-Host "2. Running rclone $Mode between '$LocalPath' and '$RemotePath' (excl
 $commonArgs = @("--exclude", ".git/**", "--exclude", ".tmp.driveupload/**", "--progress")
 if ($DryRun) { $commonArgs += "--dry-run" }
 
-switch ($Mode.ToLower()) {
-    "copy" {
+if ($PSBoundParameters.Count -eq 0) {
+    do {
+        $direction = Read-Host "Choose copy direction: 1) remote -> local  2) local -> remote"
+        if ($direction -notin @("1", "2")) {
+            Write-Host "Enter 1 or 2." -ForegroundColor Yellow
+        }
+    } while ($direction -notin @("1", "2"))
+
+    if ($direction -eq "1") {
         & rclone copy $RemotePath $LocalPath @commonArgs
+    } else {
+        & rclone copy $LocalPath $RemotePath @commonArgs
     }
-    "sync" {
-        & rclone sync $RemotePath $LocalPath @commonArgs
-    }
-    "bisync" {
-        & rclone bisync $LocalPath $RemotePath @commonArgs
-    }
-    default {
-        throw "Unsupported Mode: $Mode. Use copy, sync, or bisync."
+} else {
+    switch ($Mode.ToLower()) {
+        "copy" {
+            & rclone copy $RemotePath $LocalPath @commonArgs
+        }
+        "sync" {
+            & rclone sync $RemotePath $LocalPath @commonArgs
+        }
+        "bisync" {
+            & rclone bisync $LocalPath $RemotePath @commonArgs
+        }
+        default {
+            throw "Unsupported Mode: $Mode. Use copy, sync, or bisync."
+        }
     }
 }
 
