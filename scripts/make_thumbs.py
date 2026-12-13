@@ -360,6 +360,27 @@ T['world_runner_2km'] = svg(
     f'<text x="52" y="38" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="18" font-weight="900" fill="{INK}">2km</text>',
     bgrad('#ffd27a', '#ff9f68'))
 
+# 19. car race 2p — 굽은 서킷에서 나란히 달리는 빨강(1P)·파랑(2P) 차
+def topcar(x, y, rot, col, num):
+    return (f'<g transform="translate({x},{y}) rotate({rot})"><rect x="-26" y="-14" width="52" height="28" rx="9" fill="{col}" {S}/>'
+            f'<rect x="4" y="-10" width="11" height="20" rx="3" fill="#bfe6ff" {S} stroke-width="2"/>'
+            f'<rect x="-18" y="-10" width="15" height="20" rx="3" fill="#fff" opacity=".9"/>'
+            f'<text x="-10" y="5" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="13" font-weight="900" fill="{INK}">{num}</text>'
+            f'<rect x="-16" y="-19" width="12" height="5" rx="2" fill="{INK}"/><rect x="8" y="-19" width="12" height="5" rx="2" fill="{INK}"/>'
+            f'<rect x="-16" y="14" width="12" height="5" rx="2" fill="{INK}"/><rect x="8" y="14" width="12" height="5" rx="2" fill="{INK}"/></g>')
+road = 'M-20 150 C 80 150, 110 40, 200 40 S 300 90, 340 70'
+T['car_race_2p'] = svg(
+    f'<path d="{road}" fill="none" stroke="#fff" stroke-width="96"/>'
+    f'<path d="{road}" fill="none" stroke="#e5533d" stroke-width="96" stroke-dasharray="16 16"/>'
+    f'<path d="{road}" fill="none" stroke="#4a4f5a" stroke-width="82"/>'
+    f'<path d="{road}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="14 14" opacity=".6"/>'
+    + ''.join(f'<rect x="{232 + (k % 2) * 10}" y="{4 + (k // 2) * 10}" width="10" height="10" fill="{"#111" if (k + k // 2) % 2 else "#fff"}" transform="rotate(10 240 40)"/>' for k in range(16))
+    + topcar(118, 92, -52, '#e5533d', '1') + topcar(168, 70, -32, '#3b7ddd', '2')
+    + ''.join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#3d9140" {S} stroke-width="2.5"/>' for x, y, r in ((40, 40, 16), (290, 150, 18), (250, 165, 11), (20, 90, 10)))
+    + f'<rect x="200" y="122" width="60" height="30" rx="8" fill="#fff" {S}/>'
+    f'<text x="230" y="144" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="17" font-weight="900" fill="{INK}">VS</text>',
+    bgrad('#69b85a', '#4e9944'))
+
 for name, s in T.items():
     with open(os.path.join(OUT, name + '.svg'), 'w', encoding='utf-8') as f:
         f.write(s)
