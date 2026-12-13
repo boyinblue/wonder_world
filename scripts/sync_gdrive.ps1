@@ -2,6 +2,7 @@ param(
     [string]$LocalPath = "C:\Users\user\Documents\Projects\wonder_world",
     [string]$RemotePath = "gdrive:[Projects]/wonder_world",
     [string]$Mode = "copy", # copy | sync | bisync
+    [string]$Direction = "", # local-to-remote | remote-to-local
     [string]$RelativePath = "",
     [switch]$DryRun
 )
@@ -10,6 +11,21 @@ $ErrorActionPreference = "Stop"
 
 $operationLocalPath = $LocalPath
 $operationRemotePath = $RemotePath
+
+if ($Mode -in @("copy", "sync") -and [string]::IsNullOrWhiteSpace($Direction)) {
+    Write-Host "Select the source side:"
+    Write-Host "1. Local (upload to remote)"
+    Write-Host "2. Remote (download to local)"
+    switch (Read-Host "Enter 1 or 2") {
+        "1" { $Direction = "local-to-remote" }
+        "2" { $Direction = "remote-to-local" }
+        default {
+            Write-Host "No valid direction selected; operation cancelled." -ForegroundColor Yellow
+            return
+        }
+    }
+}
+
 if ($PSBoundParameters.Count -eq 0) {
     $RelativePath = Read-Host "Enter a file/folder path relative to the project (use . for the entire project)"
     if ([string]::IsNullOrWhiteSpace($RelativePath)) {
@@ -34,33 +50,30 @@ Write-Host "2. Running rclone $Mode between '$operationLocalPath' and '$operatio
 $commonArgs = @("--exclude", ".git/**", "--exclude", ".tmp.driveupload/**", "--progress")
 if ($DryRun) { $commonArgs += "--dry-run" }
 
-if ($PSBoundParameters.Count -eq 0) {
-    do {
-        $direction = Read-Host "Choose copy direction: 1) remote -> local  2) local -> remote"
-        if ($direction -notin @("1", "2")) {
-            Write-Host "Enter 1 or 2." -ForegroundColor Yellow
-        }
-    } while ($direction -notin @("1", "2"))
-
-    if ($direction -eq "1") {
-        & rclone copy $operationRemotePath $operationLocalPath @commonArgs
-    } else {
-        & rclone copy $operationLocalPath $operationRemotePath @commonArgs
-    }
-} else {
-    switch ($Mode.ToLower()) {
-        "copy" {
+switch ($Mode.ToLower()) {
+    "copy" {
+        if ($Direction -eq "local-to-remote") {
+            & rclone copy $operationLocalPath $operationRemotePath @commonArgs
+        } elseif ($Direction -eq "remote-to-local") {
             & rclone copy $operationRemotePath $operationLocalPath @commonArgs
+        } else {
+            throw "Unsupported Direction: $Direction. Use local-to-remote or remote-to-local."
         }
-        "sync" {
+    }
+    "sync" {
+        if ($Direction -eq "local-to-remote") {
+            & rclone sync $operationLocalPath $operationRemotePath @commonArgs
+        } elseif ($Direction -eq "remote-to-local") {
             & rclone sync $operationRemotePath $operationLocalPath @commonArgs
+        } else {
+            throw "Unsupported Direction: $Direction. Use local-to-remote or remote-to-local."
         }
-        "bisync" {
-            & rclone bisync $operationLocalPath $operationRemotePath @commonArgs
-        }
-        default {
-            throw "Unsupported Mode: $Mode. Use copy, sync, or bisync."
-        }
+    }
+    "bisync" {
+        & rclone bisync $operationLocalPath $operationRemotePath @commonArgs
+    }
+    default {
+        throw "Unsupported Mode: $Mode. Use copy, sync, or bisync."
     }
 }
 
