@@ -35,6 +35,23 @@
   .row { display: flex; align-items: center; gap: 10px; font-size: 13px; margin: 6px 0 14px; }
   .row input { flex: 1; }
   #msg { color: #c0392b; font-size: 13px; min-height: 18px; margin: -8px 0 8px; }
+  .btn.big { display: block; width: 100%; font-size: 24px; padding: 18px; border-radius: 16px; box-shadow: 0 6px 0 #157a72; }
+  .btn.big:active { transform: translateY(4px); box-shadow: 0 2px 0 #157a72; }
+  .btn.help { background: #3b6fd8; }
+  .hint { margin: 10px 2px 16px; font-size: 14px; color: #444; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; font-weight: bold; font-size: 14px; color: #5c5c5c; padding: 6px 0; }
+  /* 연습 미션 */
+  #tut { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: min(460px, calc(100vw - 24px)); background: rgba(255,255,255,.95); border-radius: 16px; padding: 12px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.3); display: none; align-items: center; gap: 12px; pointer-events: none; z-index: 5; }
+  #tut.show { display: flex; }
+  #tut .ic { font-size: 38px; line-height: 1; }
+  #tut .tx { flex: 1; font-size: 17px; font-weight: bold; color: #1a1a1a; line-height: 1.35; }
+  #tut .st { font-size: 12px; color: #888; font-weight: normal; margin-bottom: 2px; }
+  #tut .bar { height: 6px; background: #e5e0d4; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  #tut .bar i { display: block; height: 100%; background: #1fa59b; transition: width .4s; }
+  #tut.ok { animation: pop .5s; background: #d7f5e9; }
+  @keyframes pop { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.08); } 100% { transform: translateX(-50%) scale(1); } }
+  body:has(#tut.show) #toast { top: 110px; }
   /* 터치 조작 */
   #touch { display: none; }
   body.touch #touch { display: block; }
@@ -58,6 +75,7 @@
 <div id="blockname"></div>
 <div id="hotbar"></div>
 <div id="toast"></div>
+<div id="tut"><div class="ic"></div><div class="tx"><div class="st"></div><div class="msg"></div><div class="bar"><i></i></div></div></div>
 
 <div id="touch">
   <div id="joy"><i></i></div>
@@ -74,12 +92,17 @@
     <h1>🧱 블록 월드</h1>
     <p class="sub">3D 세상에서 블록을 쌓고 부수며 나만의 건물을 지어 보세요.</p>
     <div id="msg"></div>
+    <button class="btn big" id="btn-play">▶ 시작하기</button>
+    <p class="hint" id="play-hint">누르면 마우스 화살표가 사라지고 게임 속으로 들어가요. 멈추고 싶으면 <b>Esc</b> 키!</p>
     <div class="btns">
-      <button class="btn" id="btn-play">시작하기</button>
+      <a class="btn help" href="block_world_help.html">📖 도움말</a>
+      <button class="btn ghost" id="btn-tut">🎯 연습 다시 하기</button>
       <button class="btn alt" id="btn-save">저장</button>
       <button class="btn danger" id="btn-new">새 세계 만들기</button>
       <a class="btn ghost" href="index.html">← 허브</a>
     </div>
+    <details>
+    <summary>⌨️ 조작키 한눈에 보기 · 설정</summary>
     <div class="row">
       <span>마우스 감도</span>
       <input type="range" id="sens" min="0.5" max="3" step="0.1" value="1" />
@@ -97,6 +120,7 @@
       <tr><td>F</td><td>비행 모드 켜기/끄기</td></tr>
       <tr><td>Esc</td><td>메뉴 (자동 저장)</td></tr>
     </table>
+    </details>
   </div>
 </div>
 
@@ -453,9 +477,11 @@ function updatePlayer(dt) {
     P.vel[1] += (ty - P.vel[1]) * Math.min(1, dt * 10);
   } else {
     P.vel[1] -= 28 * dt; if (P.vel[1] < -40) P.vel[1] = -40;
-    if (up && P.onGround) P.vel[1] = 8.6;
+    if (up && P.onGround) { P.vel[1] = 8.6; tutEvent('jump'); }
   }
+  const ox = P.pos[0], oz = P.pos[2];
   moveAxis(0, P.vel[0] * dt); moveAxis(2, P.vel[2] * dt);
+  tutMove(Math.hypot(P.pos[0] - ox, P.pos[2] - oz));
   const vy = P.vel[1];
   const hitY = moveAxis(1, vy * dt);
   P.onGround = hitY && vy < 0;
@@ -485,7 +511,7 @@ let target = null;
 function breakBlock() {
   if (!target) return;
   if (target.b === B.BEDROCK) { toast('기반암은 부술 수 없어요'); return; }
-  setBlock(target.x, target.y, target.z, 0);
+  setBlock(target.x, target.y, target.z, 0); tutEvent('break');
 }
 function placeBlock() {
   if (!target) return;
@@ -493,7 +519,7 @@ function placeBlock() {
   if (x < 0 || z < 0 || y < 0 || x >= W || z >= D || y >= H) return;
   if (get(x, y, z) !== 0) return;
   if (aabbHitsBlock(P.pos[0], P.pos[1], P.pos[2], x, y, z)) return;
-  setBlock(x, y, z, HOTBAR[selected]);
+  setBlock(x, y, z, HOTBAR[selected]); tutEvent('place');
 }
 function pickBlock() {
   if (!target) return;
@@ -560,6 +586,7 @@ function selectSlot(i) {
   hotbarEl.children[selected].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   nameEl.textContent = BLOCKS[HOTBAR[selected]][0]; nameEl.style.opacity = 1;
   clearTimeout(selectSlot.h); selectSlot.h = setTimeout(() => nameEl.style.opacity = 0, 1200);
+  tutEvent('select');
 }
 
 const overlay = document.getElementById('overlay'), msgEl = document.getElementById('msg');
@@ -567,9 +594,67 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 if (isTouch) document.body.classList.add('touch');
 let playing = false;
 
+// ───────────────────────── 연습 미션 (처음 하는 아이들을 위한 단계별 안내) ─────────────────────────
+const TUT_KEY = 'blockworld_tutorial_done';
+const TUT = isTouch ? [
+  { ev: 'look', ic: '👉', msg: '화면 오른쪽을 손가락으로 밀어서 주변을 둘러봐요' },
+  { ev: 'move', ic: '🕹️', msg: '화면 왼쪽을 누른 채 밀면 걸어가요' },
+  { ev: 'jump', ic: '⤒', msg: '⤒ 버튼을 눌러 점프해요' },
+  { ev: 'break', ic: '⛏', msg: '가운데 + 표시로 블록을 겨누고 ⛏ 버튼! 블록을 부숴요' },
+  { ev: 'place', ic: '🧱', msg: '🧱 버튼을 누르면 블록이 생겨요' },
+  { ev: 'select', ic: '🎨', msg: '아래 칸에서 다른 블록을 골라 봐요' },
+  { ev: 'fly', ic: '✈', msg: '✈ 버튼을 누르면 하늘을 날 수 있어요' },
+] : [
+  { ev: 'look', ic: '🖱️', msg: '마우스를 움직여서 주변을 둘러봐요' },
+  { ev: 'move', ic: '⌨️', msg: 'W 키를 꾹 누르면 앞으로 걸어가요 (A·S·D는 왼쪽·뒤·오른쪽)' },
+  { ev: 'jump', ic: '⬆️', msg: '스페이스바를 눌러 점프해요' },
+  { ev: 'break', ic: '👆', msg: '가운데 + 표시로 블록을 겨누고 왼쪽 클릭! 블록을 부숴요' },
+  { ev: 'place', ic: '👉', msg: '이번엔 오른쪽 클릭! 블록을 놓아요' },
+  { ev: 'select', ic: '🎨', msg: '숫자 키(1~9)나 마우스 휠로 다른 블록을 골라요' },
+  { ev: 'fly', ic: '✈️', msg: 'F 키를 누르면 하늘을 날아요 (스페이스 위로, Shift 아래로)' },
+];
+let tutStep = localStorage.getItem(TUT_KEY) ? -1 : 0, tutLookAcc = 0, tutMoveAcc = 0, tutBusy = false;
+const tutEl = document.getElementById('tut');
+let tutHideT = 0;
+function tutShow() {
+  clearTimeout(tutHideT);
+  if (tutStep < 0 || !playing) { tutEl.classList.remove('show'); return; }
+  const s = TUT[tutStep];
+  tutEl.querySelector('.ic').textContent = s.ic;
+  tutEl.querySelector('.st').textContent = `연습 ${tutStep + 1} / ${TUT.length}`;
+  tutEl.querySelector('.msg').textContent = s.msg;
+  tutEl.querySelector('.bar i').style.width = (tutStep / TUT.length * 100) + '%';
+  tutEl.classList.add('show');
+}
+function tutEvent(ev) {
+  if (tutStep < 0 || !playing || tutBusy || TUT[tutStep].ev !== ev) return;
+  tutBusy = true; tutEl.classList.add('ok');
+  tutEl.querySelector('.ic').textContent = '⭐';
+  tutEl.querySelector('.msg').textContent = ['잘했어요!', '최고예요!', '멋져요!'][tutStep % 3];
+  tutEl.querySelector('.bar i').style.width = ((tutStep + 1) / TUT.length * 100) + '%';
+  setTimeout(() => {
+    tutEl.classList.remove('ok'); tutBusy = false; tutStep++;
+    if (tutStep >= TUT.length) {
+      tutStep = -1; localStorage.setItem(TUT_KEY, '1');
+      tutEl.querySelector('.ic').textContent = '🎉';
+      tutEl.querySelector('.st').textContent = '연습 끝!';
+      tutEl.querySelector('.msg').textContent = '이제 나만의 집이나 탑을 지어 봐요!';
+      tutHideT = setTimeout(() => tutEl.classList.remove('show'), 4000);
+      return;
+    }
+    tutShow();
+  }, 1100);
+}
+function tutLook(a) { if (tutStep >= 0) { tutLookAcc += a; if (tutLookAcc > 1.5) tutEvent('look'); } }
+function tutMove(d) { if (tutStep >= 0) { tutMoveAcc += d; if (tutMoveAcc > 4) tutEvent('move'); } }
+document.getElementById('btn-tut').onclick = () => {
+  localStorage.removeItem(TUT_KEY); tutStep = 0; tutLookAcc = tutMoveAcc = 0;
+  toast('연습을 처음부터 다시 해요'); startPlaying();
+};
+
 function startPlaying() {
   msgEl.textContent = '';
-  if (isTouch) { playing = true; overlay.classList.add('hidden'); return; }
+  if (isTouch) { playing = true; overlay.classList.add('hidden'); tutShow(); return; }
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => { msgEl.textContent = '잠시 후 다시 눌러 주세요.'; });
@@ -579,11 +664,11 @@ function pause() {
   playing = false; overlay.classList.remove('hidden');
   document.getElementById('btn-play').textContent = '계속하기';
   for (const k in keys) keys[k] = false;
-  mouseHeld = -1;
+  mouseHeld = -1; tutShow();
   if (worldDirty) saveWorld(true);
 }
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) { playing = true; overlay.classList.add('hidden'); }
+  if (document.pointerLockElement === canvas) { playing = true; overlay.classList.add('hidden'); tutShow(); }
   else if (playing) pause();
 });
 document.getElementById('btn-play').onclick = startPlaying;
@@ -602,7 +687,7 @@ sensEl.oninput = () => { sens = parseFloat(sensEl.value); document.getElementByI
 window.addEventListener('keydown', (e) => {
   if (!playing) return;
   keys[e.code] = true;
-  if (e.code === 'KeyF' && !e.repeat) { P.fly = !P.fly; P.vel[1] = 0; toast(P.fly ? '비행 모드 ✈' : '걷기 모드'); }
+  if (e.code === 'KeyF' && !e.repeat) { P.fly = !P.fly; P.vel[1] = 0; toast(P.fly ? '비행 모드 ✈' : '걷기 모드'); tutEvent('fly'); }
   if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5); selectSlot(n === 0 ? 9 : n - 1); }
   if (e.code === 'Space') e.preventDefault();
 });
@@ -610,7 +695,7 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('mousemove', (e) => {
   if (!playing || document.pointerLockElement !== canvas) return;
-  P.yaw -= e.movementX * 0.0025 * sens;
+  P.yaw -= e.movementX * 0.0025 * sens; tutLook(Math.abs(e.movementX * 0.0025 * sens) + Math.abs(e.movementY * 0.0025 * sens));
   P.pitch = clamp(P.pitch - e.movementY * 0.0025 * sens, -1.55, 1.55);
 });
 let mouseHeld = -1, repeatT = 0;
@@ -647,6 +732,7 @@ window.addEventListener('wheel', (e) => { if (playing) selectSlot(selected + (e.
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
         touchMove.x = dx / m; touchMove.z = -dy / m;
       } else if (t.identifier === lookId) {
+        tutLook((Math.abs(t.clientX - lookX) + Math.abs(t.clientY - lookY)) * 0.006 * sens);
         P.yaw -= (t.clientX - lookX) * 0.006 * sens; P.pitch = clamp(P.pitch - (t.clientY - lookY) * 0.006 * sens, -1.55, 1.55);
         lookX = t.clientX; lookY = t.clientY;
       }
@@ -669,7 +755,7 @@ window.addEventListener('wheel', (e) => { if (playing) selectSlot(selected + (e.
   hold('tb-down', () => touchBtn.down = true, () => touchBtn.down = false);
   hold('tb-break', () => { breakBlock(); mouseHeld = 0; repeatT = 0.35; }, () => mouseHeld = -1);
   hold('tb-place', () => { placeBlock(); mouseHeld = 2; repeatT = 0.35; }, () => mouseHeld = -1);
-  hold('tb-fly', () => { P.fly = !P.fly; P.vel[1] = 0; toast(P.fly ? '비행 모드 ✈' : '걷기 모드'); });
+  hold('tb-fly', () => { P.fly = !P.fly; P.vel[1] = 0; toast(P.fly ? '비행 모드 ✈' : '걷기 모드'); tutEvent('fly'); });
   hold('tb-menu', () => pause());
 })();
 
