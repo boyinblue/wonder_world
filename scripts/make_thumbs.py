@@ -329,8 +329,8 @@ T['neon_dash'] = svg(
     + '<g transform="rotate(30 170 70)"><rect x="154" y="54" width="32" height="32" rx="3" fill="#ffe066" stroke="#fff" stroke-width="3" filter="url(#g)"/><rect x="163" y="63" width="14" height="14" fill="#ff8a2a"/></g>',
     neon_bg)
 
-# 17. neon geometry dash — 큐브 → 포털 → 비행선
-T['neon_geometry_dash'] = svg(
+# 17. neon portal dash — 큐브 → 포털 → 비행선
+T['neon_portal_dash'] = svg(
     '<path d="M0 150 H320" stroke="#35e0ff" stroke-width="3" filter="url(#g)"/>'
     '<rect x="40" y="118" width="32" height="32" rx="3" fill="#7dff8a" stroke="#fff" stroke-width="3" filter="url(#g)"/><rect x="49" y="127" width="14" height="14" fill="#1a7a3a"/>'
     '<path d="M76 134 h50" stroke="#7dff8a" stroke-width="3" stroke-dasharray="6 6" opacity=".7"/>'

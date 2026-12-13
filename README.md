@@ -101,6 +101,16 @@ wonder_world/
 
 ---
 
+## 📚 자료 출처
+
+- `noun_word_chain/AllNouns.js`와 `noun_word_chain/data/`는 국립국어원 「표준국어대사전」(stdict.korean.go.kr)
+  내려받기 자료를 가공한 것입니다. 이 자료는 CC BY-SA 2.0 KR(저작자 표시·동일조건변경허락) 조건으로 알려져 있으니,
+  다시 배포할 때는 출처를 밝히고 같은 조건을 따르세요.
+- 체스 기물·배경·아이콘(`chess/img/`)은 `chess/img/make_pieces.py`로 새로 그린 것입니다.
+- 게임 썸네일(`*/thumb.svg`)은 `scripts/make_thumbs.py`로 그린 것입니다.
+
+---
+
 ## 🛠️ 요구사항
 
 - 최신 브라우저 (Chrome 90+, Edge 90+, Firefox 90+ 이상)
