@@ -91,6 +91,8 @@ wonder_world/
 │   ├── AllNouns.js         #   끝말잇기 명사 사전 (scripts/build_nouns.py로 생성)
 │   └── data/               #   표준국어대사전 원본 (배포 제외)
 ├── spot_the_difference/photos/  # 예시 사진 (배포 제외)
+├── chess/                  # 파이썬 데스크톱 체스 (옛 boyinblue/chess 저장소, 이력 포함)
+├── blokus/                 # 파이썬 블로커스 (옛 boyinblue/blokus 저장소, 이력 포함)
 ├── scripts/                # 썸네일 생성, 사전 생성, 배포, 동기화 스크립트
 └── README.md               # 이 파일
 ```
