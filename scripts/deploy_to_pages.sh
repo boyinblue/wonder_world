@@ -28,16 +28,19 @@ fi
 mkdir -p "$DEST"
 
 # 게임 실행에 필요한 파일만 복사한다 (허용 목록 방식).
-#  - 최상위 *.html : 허브(index.html)와 각 게임
-#  - AllNouns.js   : noun_word_chain 사전
-#  - images/       : 게임 카드 썸네일 (있을 경우)
-# 제외: noun_word_chain/ 원본 사전 데이터(약 1GB), spot_the_difference/ 사진,
+#  - /index.html          : 허브
+#  - /<게임>/*.html, *.js, *.svg : 각 게임 폴더 (index.html, 도움말, 썸네일, AllNouns.js 등)
+# 제외: noun_word_chain/data/ 원본 사전 데이터(약 1GB), spot_the_difference/photos/ 사진,
 #       .git, 문서(md), scripts/
 rsync -av --delete $DRY_RUN \
-  --include='/*.html' \
-  --include='/AllNouns.js' \
-  --include='/images/' \
-  --include='/images/**' \
+  --include='/index.html' \
+  --exclude='/scripts/' \
+  --exclude='/*/data/' \
+  --exclude='/*/photos/' \
+  --include='/*/' \
+  --include='/*/*.html' \
+  --include='/*/*.js' \
+  --include='/*/*.svg' \
   --exclude='*' \
   "$SRC_DIR/" "$DEST/"
 

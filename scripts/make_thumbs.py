@@ -1,10 +1,9 @@
 """허브 카드용 게임 썸네일 SVG 생성 (320x180).
-사용: python scripts/make_thumbs.py images/thumbs
-새 게임을 추가하면 T["파일이름"] = svg(...) 항목을 추가하고 다시 실행한다."""
+사용: python scripts/make_thumbs.py .   (저장소 루트를 주면 각 게임 폴더에 thumb.svg를 쓴다)
+새 게임을 추가하면 T["폴더이름"] = svg(...) 항목을 추가하고 다시 실행한다."""
 import sys, os, math, random, re
 
-OUT = sys.argv[1]
-os.makedirs(OUT, exist_ok=True)
+ROOT = sys.argv[1]
 INK = '#1d2433'
 S = f'stroke="{INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"'
 
@@ -382,6 +381,7 @@ T['car_race_2p'] = svg(
     bgrad('#69b85a', '#4e9944'))
 
 for name, s in T.items():
-    with open(os.path.join(OUT, name + '.svg'), 'w', encoding='utf-8') as f:
+    os.makedirs(os.path.join(ROOT, name), exist_ok=True)
+    with open(os.path.join(ROOT, name, 'thumb.svg'), 'w', encoding='utf-8') as f:
         f.write(s)
 print(len(T), 'thumbnails')

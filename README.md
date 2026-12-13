@@ -82,11 +82,20 @@
 
 ```
 wonder_world/
-├── index.html          # Arcade Hub (게임 선택 허브)
-├── crazy_bugs.html     # Crazy Bugs 게임
-├── wonder_world.html   # Wonder World 게임
-└── README.md           # 이 파일
+├── index.html              # Arcade Hub (게임 선택 허브)
+├── <게임이름>/              # 게임마다 폴더 하나
+│   ├── index.html          #   게임 본체
+│   └── thumb.svg           #   허브 카드 썸네일
+├── block_world/help.html   # 블록 월드 도움말
+├── noun_word_chain/
+│   ├── AllNouns.js         #   끝말잇기 명사 사전 (scripts/build_nouns.py로 생성)
+│   └── data/               #   표준국어대사전 원본 (배포 제외)
+├── spot_the_difference/photos/  # 예시 사진 (배포 제외)
+├── scripts/                # 썸네일 생성, 사전 생성, 배포, 동기화 스크립트
+└── README.md               # 이 파일
 ```
+
+새 게임은 `<게임이름>/index.html`로 만들고, 허브로 돌아가는 링크는 `../index.html`을 씁니다.
 
 ---
 
